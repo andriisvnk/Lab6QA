@@ -1,0 +1,56 @@
+[PC1 | ubuntu-qa]
+ip -br address
+sudo -v
+sudo ip tuntap add dev lab6lan mode tap user andriisvnk
+sudo ip addr add 192.168.60.1/24 dev lab6lan
+sudo ip link set lab6lan up
+sudo sysctl -w net.ipv4.ip_forward=1
+sudo iptables -t nat -A POSTROUTING -s 192.168.60.0/24 -o enp0s3 -j MASQUERADE
+cat /etc/dhcp/dhcpd-lab6.conf
+sudo dhcpd -4 -cf /etc/dhcp/dhcpd-lab6.conf -lf /var/lib/dhcp/dhcpd.leases.lab6 lab6lan
+sudo dhcpd -4 -cf /etc/dhcp/dhcpd-lab6.conf lab6lan
+sudo python3 -m http.server 80 --bind 192.168.60.1 --directory www >http.log 2>&1 &
+sudo python3 -m pyftpdlib -i 192.168.60.1 -p 21 -d www >ftp.log 2>&1 &
+sudo dumpcap -q -i lab6lan -w captures/ethernet.pcapng >capture.log 2>&1 &
+sudo dumpcap -q -i lab6lan -w - 2>live.log | wireshark -k -i - >wireshark.log 2>&1 &
+sudo chown root:dhcpd /var/lib/dhcp/dhcpd.leases.lab6
+sudo chmod 664 /var/lib/dhcp/dhcpd.leases.lab6
+sudo dhcpd -4 -user dhcpd -group dhcpd -cf /etc/dhcp/dhcpd-lab6.conf -lf /var/lib/dhcp/dhcpd.leases.lab6 lab6lan
+sudo dumpcap -q -i lab6lan -w - >captures/ethernet.pcapng 2>capture.log &
+ping -c 3 192.168.60.20
+ip neigh show dev lab6lan
+sudo dumpcap -q -i enp0s3 -f 'icmp and host 10.0.2.2' -a duration:12 -w - >captures/nat-uplink.pcapng 2>uplink.log &
+sudo kill -INT 5242 5058
+sha256sum www/probe.txt
+sudo iptables -t nat -nvL POSTROUTING | grep 192.168.60.0
+tshark -nr captures/ethernet.pcapng -Y 'dhcp || http || ftp-data'
+tshark -nr captures/nat-uplink.pcapng -Y icmp
+history -w
+
+[PC2 | pc2]
+hostname
+ip link show eth0
+dhclient -4 -1 -v -sf /sbin/dhclient-script eth0
+ip -4 addr show dev eth0
+route -n
+/usr/bin/busybox pidof dhclient > /run/dhclient.pid
+ping -c 2 10.0.2.2
+lynx -dump -nolist http://192.168.60.1/
+ftpget 192.168.60.1 probe.txt probe.txt
+cat probe.txt
+sha256sum probe.txt
+/usr/bin/busybox ln -s /run /var/run
+ping -c 3 -s 72 10.0.2.2
+hostname
+ip -4 addr show eth0
+route -n
+cat probe.txt
+sha256sum probe.txt
+history -w
+history -w /dev/ttyS1
+ip -4 addr show dev eth0
+route -n
+ping -c 2 192.168.60.1
+history -w
+history -w /dev/ttyS1
+history -w /dev/ttyS1
